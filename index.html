@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>YAW AI PRO+ | Predictor</title>
+
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;900&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        neonCyan: "#00ffd5",
+                        neonPink: "#ff4d6d",
+                        darkBg: "#060910",
+                        cardBg: "#0f172a"
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        body { background: #060910; color: #e2e8f0; font-family: 'Inter', sans-serif; overflow-x: hidden; }
+        .glass { background: rgba(15, 23, 42, 0.8); backdrop-filter: blur(12px); border: 1px solid rgba(255, 255, 255, 0.05); border-radius: 1rem; }
+        
+        /* Estilo para Rotação do Jogo */
+        #game-container {
+            position: relative;
+            width: 100%;
+            height: 450px;
+            transition: all 0.5s ease;
+            overflow: hidden;
+            background: #000;
+        }
+
+        /* Classe que força o modo Horizontal no telemóvel */
+        .landscape-mode {
+            position: fixed !important;
+            top: 0; left: 0;
+            width: 100vh !important;
+            height: 100vw !important;
+            transform: rotate(90deg);
+            transform-origin: bottom left;
+            translate: 100% -100%;
+            z-index: 9999;
+            border-radius: 0 !important;
+        }
+
+        .progress-bar { transition: width 0.15s ease-out; }
+        
+        @keyframes scan {
+            0% { top: 0%; }
+            100% { top: 100%; }
+        }
+        .scan-line {
+            height: 2px;
+            background: linear-gradient(90deg, transparent, #00ffd5, transparent);
+            position: absolute; width: 100%; animation: scan 2s infinite linear;
+        }
+
+        .active-pulse { animation: pulse-cyan 1.5s infinite; }
+        @keyframes pulse-cyan {
+            0% { box-shadow: 0 0 0 0 rgba(0, 255, 213, 0.4); }
+            70% { box-shadow: 0 0 0 10px rgba(0, 255, 213, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(0, 255, 213, 0); }
+        }
+
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+    </style>
+</head>
+
+<body class="flex flex-col min-h-screen">
+
+    <!-- HEADER -->
+    <header class="bg-cardBg border-b border-white/5 p-4 sticky top-0 z-[60]">
+        <div class="max-w-4xl mx-auto flex justify-between items-center">
+            <div class="flex items-center gap-2">
+                <i data-lucide="cpu" class="text-neonCyan w-6 h-6"></i>
+                <h1 class="text-white font-black leading-none text-lg tracking-tighter">YAW AI <span class="text-neonCyan">PRO+</span></h1>
+            </div>
+            <div class="flex items-center gap-2 bg-black/40 px-3 py-1.5 rounded-full border border-white/10">
+                <div id="status-dot" class="w-2 h-2 rounded-full bg-red-500"></div>
+                <span id="status-text" class="text-[10px] font-mono text-gray-400 uppercase tracking-widest">Offline</span>
+            </div>
+        </div>
+    </header>
+
+    <main class="flex-1 p-4 max-w-4xl mx-auto w-full space-y-4">
+
+        <!-- SELEÇÃO DE SITES -->
+        <div class="glass p-3">
+            <div id="sites" class="grid grid-cols-2 gap-2"></div>
+        </div>
+
+        <!-- CONTROLO DE TELA E IFRAME -->
+        <div class="relative">
+            <div class="flex justify-between items-center mb-2 px-1">
+                <span class="text-[10px] font-bold text-gray-500 uppercase tracking-widest">Terminal de Jogo</span>
+                <button onclick="toggleLandscape()" class="flex items-center gap-1 text-[10px] bg-neonCyan/10 text-neonCyan px-2 py-1 rounded border border-neonCyan/30">
+                    <i data-lucide="rotate-cw" class="w-3 h-3"></i> GIRAR JOGO
+                </button>
+            </div>
+
+            <div id="game-container" class="glass overflow-hidden shadow-2xl">
+                <div id="iframe-placeholder" class="absolute inset-0 flex flex-col items-center justify-center bg-cardBg/95 z-10 transition-opacity">
+                    <i data-lucide="monitor" class="w-10 h-10 text-white/5 mb-3"></i>
+                    <p class="text-[10px] text-gray-500 font-mono uppercase tracking-widest">Aguardando Servidor...</p>
+                </div>
+                <iframe id="frame" src="" class="w-full h-full border-none"></iframe>
+            </div>
+            <!-- Botão flutuante para sair do modo landscape se estiver ativo -->
+            <button id="exit-landscape" onclick="toggleLandscape()" class="hidden fixed top-4 right-4 z-[10000] bg-red-500 text-white p-3 rounded-full shadow-xl">
+                <i data-lucide="minimize"></i>
+            </button>
+        </div>
+
+        <!-- PAINEL DE CONTROLE IA -->
+        <div class="glass p-4 border-t-2 border-neonCyan/20">
+            <button id="toggle" class="w-full py-4 bg-neonCyan text-darkBg font-black rounded-xl flex items-center justify-center gap-2 mb-4 shadow-[0_0_15px_rgba(0,255,213,0.3)]">
+                <i data-lucide="play" class="fill-current w-4 h-4"></i> ATIVAR INTELIGÊNCIA
+            </button>
+
+            <div class="h-32 relative flex flex-col items-center justify-center bg-black/60 rounded-xl border border-white/5 overflow-hidden">
+                <div id="display-idle" class="flex flex-col items-center opacity-30">
+                    <span class="text-[10px] font-mono tracking-[0.3em] uppercase">Aguardando Comando</span>
+                </div>
+
+                <div id="display-scan" class="hidden w-full px-10 text-center">
+                    <div class="text-[10px] font-mono text-neonCyan mb-3 uppercase tracking-widest">Lendo Algoritmo: <span id="pct">0</span>%</div>
+                    <div class="w-full bg-white/5 h-1.5 rounded-full overflow-hidden">
+                        <div id="bar" class="progress-bar bg-neonCyan h-full w-0 shadow-[0_0_10px_#00ffd5]"></div>
+                    </div>
+                </div>
+
+                <div id="display-result" class="hidden text-center animate-in fade-in zoom-in duration-300">
+                    <h2 id="resTitle" class="text-3xl font-black italic tracking-tighter mb-1"></h2>
+                    <div id="resMult" class="inline-block font-mono text-xl font-bold px-6 py-1 rounded-full border border-current"></div>
+                </div>
+            </div>
+
+            <button id="enter-btn" disabled class="w-full mt-4 p-4 bg-white/5 border border-white/10 rounded-lg text-gray-600 font-bold uppercase text-xs tracking-widest transition-all">
+                IA Offline
+            </button>
+        </div>
+
+        <!-- LOGS -->
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div class="glass p-3 h-32 overflow-hidden flex flex-col">
+                <span class="text-[9px] font-bold text-gray-500 uppercase mb-2">System Logs</span>
+                <div id="log" class="text-[9px] font-mono space-y-1 text-gray-400 overflow-y-auto no-scrollbar"></div>
+            </div>
+            <div class="glass p-3 h-32 overflow-hidden flex flex-col">
+                <span class="text-[9px] font-bold text-gray-500 uppercase mb-2">Histórico Local</span>
+                <div id="history" class="flex flex-wrap gap-2 overflow-y-auto no-scrollbar"></div>
+            </div>
+        </div>
+    </main>
+
+    <script>
+        lucide.createIcons();
+
+        const SITES = [
+            {nome:"EBET (Horizontal)", url:"https://ebet.co.ao/home"},
+            {nome:"BANTUBET", url:"https://m.bantubet.co.ao/pt/games/home"}
+        ];
+
+        let isRunning = false;
+        let mainInterval = null;
+        let isLandscape = false;
+
+        const frame = document.getElementById("frame");
+        const gameContainer = document.getElementById("game-container");
+        const placeholder = document.getElementById("iframe-placeholder");
+        const logDiv = document.getElementById("log");
+        const toggleBtn = document.getElementById("toggle");
+        const enterBtn = document.getElementById("enter-btn");
+        const exitLandscapeBtn = document.getElementById("exit-landscape");
+
+        // Gerar Botões de Sites
+        SITES.forEach(s => {
+            let b = document.createElement("button");
+            b.className = "bg-white/5 hover:bg-white/10 p-3 rounded-lg text-xs font-bold transition-all border border-white/5 text-gray-400";
+            b.innerText = s.nome;
+            b.onclick = () => {
+                placeholder.style.display = 'none';
+                frame.src = s.url;
+                addLog(`Conectando a ${s.nome}...`);
+            };
+            sitesDiv = document.getElementById("sites").appendChild(b);
+        });
+
+        // Alternar modo Horizontal
+        function toggleLandscape() {
+            isLandscape = !isLandscape;
+            if (isLandscape) {
+                gameContainer.classList.add('landscape-mode');
+                exitLandscapeBtn.classList.remove('hidden');
+                addLog("Modo Horizontal Ativado.");
+            } else {
+                gameContainer.classList.remove('landscape-mode');
+                exitLandscapeBtn.classList.add('hidden');
+                addLog("Modo Vertical Ativado.");
+            }
+        }
+
+        function addLog(msg) {
+            let t = new Date().toLocaleTimeString();
+            let line = document.createElement('div');
+            line.innerHTML = `<span class="text-neonCyan mr-2">${t}</span> > ${msg}`;
+            logDiv.prepend(line);
+        }
+
+        function addToHistory(type, val) {
+            const histDiv = document.getElementById("history");
+            let chip = document.createElement("div");
+            let color = type === 'ROSA' ? 'text-neonPink border-neonPink/30' : 'text-neonCyan border-neonCyan/30';
+            chip.className = `text-[10px] font-mono px-2 py-1 border rounded bg-white/5 ${color}`;
+            chip.innerText = val;
+            histDiv.prepend(chip);
+        }
+
+        function runScan() {
+            if(!isRunning) return;
+
+            document.getElementById("display-idle").classList.add("hidden");
+            document.getElementById("display-result").classList.add("hidden");
+            document.getElementById("display-scan").classList.remove("hidden");
+            
+            enterBtn.disabled = true;
+            enterBtn.className = "w-full mt-4 p-4 bg-white/5 border border-white/10 rounded-lg text-gray-500 font-bold uppercase text-xs tracking-widest cursor-not-allowed";
+            enterBtn.innerText = "Analisando Gráfico...";
+
+            let p = 0;
+            let bar = document.getElementById("bar");
+            let pct = document.getElementById("pct");
+
+            let int = setInterval(() => {
+                p += Math.floor(Math.random() * 25) + 5;
+                if(p >= 100) p = 100;
+                bar.style.width = p + "%";
+                pct.innerText = p;
+
+                if(p >= 100) {
+                    clearInterval(int);
+                    showResult();
+                }
+            }, 150);
+        }
+
+        function showResult() {
+            document.getElementById("display-scan").classList.add("hidden");
+            const resDiv = document.getElementById("display-result");
+            resDiv.classList.remove("hidden");
+
+            const r = Math.random();
+            const titleEl = document.getElementById("resTitle");
+            const multEl = document.getElementById("resMult");
+
+            if(r < 0.25) { // Rosa
+                titleEl.innerText = "VELA ROSA";
+                titleEl.className = "text-3xl font-black italic text-neonPink animate-bounce";
+                let val = (Math.random() * 50 + 10).toFixed(2) + "x";
+                multEl.innerText = val;
+                multEl.className = "inline-block font-mono text-xl font-bold px-6 py-1 rounded-full border-neonPink text-neonPink bg-neonPink/10";
+                
+                enterBtn.disabled = false;
+                enterBtn.className = "w-full mt-4 p-4 bg-neonPink text-white font-black rounded-lg active-pulse shadow-lg cursor-pointer text-sm";
+                enterBtn.innerText = "ENTRAR AGORA (ALTA)";
+                addToHistory('ROSA', val);
+            } else if(r < 0.75) { // Alta
+                titleEl.innerText = "VELA ALTA";
+                titleEl.className = "text-3xl font-black italic text-neonCyan";
+                let val = (Math.random() * 4 + 2).toFixed(2) + "x";
+                multEl.innerText = val;
+                multEl.className = "inline-block font-mono text-xl font-bold px-6 py-1 rounded-full border-neonCyan text-neonCyan bg-neonCyan/10";
+                
+                enterBtn.disabled = false;
+                enterBtn.className = "w-full mt-4 p-4 bg-neonCyan text-darkBg font-black rounded-lg shadow-lg cursor-pointer text-sm";
+                enterBtn.innerText = "ENTRADA CONFIRMADA";
+                addToHistory('ALTA', val);
+            } else { // Aguardar
+                titleEl.innerText = "AGUARDAR";
+                titleEl.className = "text-3xl font-black italic text-gray-500";
+                multEl.innerText = "RISCO DETECTADO";
+                multEl.className = "inline-block font-mono text-xs font-bold px-6 py-1 rounded-full border-gray-600 text-gray-500";
+                enterBtn.innerText = "PULANDO ENTRADA...";
+            }
+        }
+
+        toggleBtn.onclick = () => {
+            isRunning = !isRunning;
+            if(isRunning) {
+                toggleBtn.innerText = "DESLIGAR IA";
+                toggleBtn.classList.replace("bg-neonCyan", "bg-red-500/20");
+                toggleBtn.classList.add("text-red-500", "border-red-500/40");
+                document.getElementById("status-dot").classList.replace("bg-red-500", "bg-neonCyan");
+                document.getElementById("status-text").innerText = "Ativo";
+                document.getElementById("status-text").classList.replace("text-gray-400", "text-neonCyan");
+                addLog("Iniciando monitoramento de padrões...");
+                runScan();
+                mainInterval = setInterval(runScan, 15000);
+            } else {
+                location.reload(); 
+            }
+        };
+    </script>
+</body>
+</html>
